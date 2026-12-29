@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Usage: tests/e2e.sh manual
 # Tests IMAGE, or an image built from the working tree when it is not set.
+# DOCKER sets the command to use: DOCKER=podman tests/e2e.sh manual
 # The containers are removed at the end; the temporary folder is left for inspection.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+docker=${DOCKER:-docker}
 scenario=${1:?usage: tests/e2e.sh manual}
 work=$(mktemp -d)
 apks=$root/.cache/apks
@@ -18,7 +20,7 @@ REPO_URL=http://127.0.0.1:$WEB_PORT/fdroid/repo
 export KEYSTORE_PASS WEB_PORT PUID PGID REPO_URL BIND_ADDRESS=127.0.0.1
 
 compose() {
-  docker compose --project-name "fdroid-shelf-e2e-$WEB_PORT" --project-directory "$work" \
+  "$docker" compose --project-name "fdroid-shelf-e2e-$WEB_PORT" --project-directory "$work" \
     --file "$root/compose.yaml" --file "$work/image.yaml" "$@"
 }
 
@@ -106,8 +108,11 @@ manual() {
 }
 
 if [ -z "${IMAGE:-}" ]; then
-  IMAGE=fdroid-shelf:e2e
-  docker build --quiet --tag "$IMAGE" "$root"
+  IMAGE="fdroid-shelf:e2e"
+  "$docker" build --quiet --tag "$IMAGE" "$root"
+fi
+if "$docker" run --rm --entrypoint false "$IMAGE"; then
+  fail "$docker hides the exit codes of the commands; set DOCKER to another one"
 fi
 mkdir -p "$work/config" "$work/data/apks" "$work/data/fdroid/repo"
 cat >"$work/image.yaml" <<YAML
