@@ -8,3 +8,4 @@ __pycache__/
 /config/apps.yaml
 *.apk
 *.p12
+.cache/

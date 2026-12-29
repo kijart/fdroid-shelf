@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Usage: tests/e2e.sh manual
+# Tests IMAGE, or an image built from the working tree when it is not set.
+# The containers are removed at the end; the temporary folder is left for inspection.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+scenario=${1:?usage: tests/e2e.sh manual}
+work=$(mktemp -d)
+apks=$root/.cache/apks
+calculator=https://github.com/FossifyOrg/Calculator/releases/download
+
+KEYSTORE_PASS=$(openssl rand -hex 16)
+WEB_PORT=$((20000 + RANDOM % 20000))
+PUID=$(id -u)
+PGID=$(id -g)
+REPO_URL=http://127.0.0.1:$WEB_PORT/fdroid/repo
+export KEYSTORE_PASS WEB_PORT PUID PGID REPO_URL BIND_ADDRESS=127.0.0.1
+
+compose() {
+  docker compose --project-name "fdroid-shelf-e2e-$WEB_PORT" --project-directory "$work" \
+    --file "$root/compose.yaml" --file "$work/image.yaml" "$@"
+}
+
+finish() {
+  local code=$?
+  [ "$code" -eq 0 ] || compose logs || true
+  compose down --timeout 5 >/dev/null 2>&1 || true
+  echo "Temporary folder: $work"
+  exit "$code"
+}
+trap finish EXIT
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+# download <url> <sha256>: prints the path of the cached file
+download() {
+  local file=$apks/${1##*/}
+  mkdir -p "$apks"
+  if [ ! -f "$file" ]; then
+    curl -fsSL -o "$file.part" "$1"
+    mv "$file.part" "$file"
+  fi
+  echo "$2  $file" | shasum -a 256 -c - >/dev/null || fail "unexpected checksum: $file"
+  echo "$file"
+}
+
+status() {
+  curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$WEB_PORT$1" || true
+}
+
+wait_for_index() {
+  for _ in $(seq 60); do
+    [ "$(status /fdroid/repo/entry.jar)" = 200 ] && return
+    sleep 1
+  done
+  fail "the index is not served"
+}
+
+# versions <package>: version codes in the served index, in order
+versions() {
+  curl -fsS "$REPO_URL/index-v2.json" | compose exec -T fdroid python3 -c '
+import json, sys
+versions = json.load(sys.stdin)["packages"][sys.argv[1]]["versions"].values()
+print(*sorted(v["manifest"]["versionCode"] for v in versions))' "$1"
+}
+
+fingerprint() {
+  compose exec -T fdroid \
+    keytool -list -keystore /data/fdroid/keystore.p12 -storepass:env KEYSTORE_PASS | grep SHA-256
+}
+
+expect() {
+  [ "$2" = "$3" ] || fail "$1: expected '$3', got '$2'"
+  echo "ok: $1"
+}
+
+manual() {
+  local old new key
+  old=$(download "$calculator/1.3.0/calculator-9-foss-release.apk" \
+    42cdad7933094fcdaa1bf6d30f0220e05c78dedbb97d31e72e3b706bd8a6d40e)
+  new=$(download "$calculator/1.4.0/calculator-10-foss-release.apk" \
+    7c5443c22d6d62c67dfe80df33ea9161ff0fa440f92590bcb45d7008b57613ed)
+
+  cp "$old" "$work/data/apks/"
+  compose up --detach
+  wait_for_index
+  expect "first version" "$(versions org.fossify.math)" 9
+  key=$(fingerprint)
+
+  cp "$new" "$work/data/apks/"
+  compose exec -T fdroid fdroid-shelf update
+  expect "both versions" "$(versions org.fossify.math)" "9 10"
+  expect "empty drop folder" "$(ls "$work/data/apks")" ""
+  expect "private keystore" "$(status /fdroid/keystore.p12)" 404
+  expect "private configuration" "$(status /fdroid/config.yml)" 404
+  compose exec -T fdroid fdroid-shelf healthcheck || fail "healthcheck"
+
+  compose down --timeout 5
+  compose up --detach
+  wait_for_index
+  expect "same key after a new start" "$(fingerprint)" "$key"
+}
+
+if [ -z "${IMAGE:-}" ]; then
+  IMAGE=fdroid-shelf:e2e
+  docker build --quiet --tag "$IMAGE" "$root"
+fi
+mkdir -p "$work/config" "$work/data/apks" "$work/data/fdroid/repo"
+cat >"$work/image.yaml" <<YAML
+services:
+  fdroid:
+    build: !reset null
+    image: $IMAGE
+YAML
+
+case $scenario in
+  manual) manual ;;
+  *) fail "unknown scenario: $scenario" ;;
+esac
+echo "PASS: $scenario"
