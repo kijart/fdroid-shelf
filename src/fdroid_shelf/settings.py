@@ -39,6 +39,10 @@ class Settings:
         return self.fdroid / "metadata"
 
     @property
+    def staging(self) -> Path:
+        return self.fdroid / "staging"
+
+    @property
     def rejected(self) -> Path:
         return self.fdroid / "rejected"
 
