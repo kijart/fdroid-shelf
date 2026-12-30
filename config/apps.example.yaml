@@ -8,7 +8,7 @@ apps:
     # Regular expression for the whole name, needed when a release has several APKs.
     apk: 'NewPipe_v[\d.]+\.apk'
 
-  # A private repository is set up in the same way, with a FDROID_GITHUB_TOKEN in .env that can read it.
+  # A private repository is set up in the same way, with FDROID_GITHUB_TOKEN in .env.
   # my-app:
   #   github: owner/my-private-app
   #   # Optional: take the icon and the texts from another repository, such as the original project.
