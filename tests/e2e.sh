@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: tests/e2e.sh manual|github|signer
+# Usage: tests/e2e.sh manual|github|signer|restore
 # Tests IMAGE, or an image built from the working tree when it is not set.
 # DOCKER sets the command to use: DOCKER=podman tests/e2e.sh manual
 # The containers are removed at the end; the temporary folder is left for inspection.
@@ -7,7 +7,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 docker=${DOCKER:-docker}
-scenario=${1:?usage: tests/e2e.sh manual|github|signer}
+scenario=${1:?usage: tests/e2e.sh manual|github|signer|restore}
 work=$(mktemp -d)
 apks=$root/.cache/apks
 calculator=https://github.com/FossifyOrg/Calculator/releases/download
@@ -170,6 +170,35 @@ signer() {
   expect "rejected APK" "$(find "$work/data/fdroid/rejected" -name 'manual_resigned_*.apk' | wc -l | tr -d ' ')" 1
 }
 
+restore() {
+  local apk key output
+  apk=$(old_calculator)
+  cp "$apk" "$work/data/apks/"
+  compose up --detach
+  wait_for_index
+  key=$(fingerprint)
+  compose down --timeout 5
+
+  # A new server with nothing but the key and its password.
+  mv "$work/data" "$work/lost"
+  mkdir -p "$work/data/apks" "$work/data/fdroid/repo"
+  cp -p "$work/lost/fdroid/keystore.p12" "$work/data/fdroid/"
+  cp "$apk" "$work/data/apks/"
+  compose up --detach
+  wait_for_index
+  expect "same key after restoring it" "$(fingerprint)" "$key"
+  expect "same app" "$(versions org.fossify.math)" 9
+  compose down --timeout 5
+
+  mv "$work/data/fdroid/keystore.p12" "$work/removed.p12"
+  if output=$(compose run --rm -T fdroid 2>&1); then
+    fail "it started without the key of an existing index"
+  fi
+  [[ $output == *"keystore.p12 is missing"* ]] || fail "the missing key is not explained: $output"
+  [ ! -e "$work/data/fdroid/keystore.p12" ] || fail "a new key was created"
+  echo "ok: no start without the key"
+}
+
 if [ -z "${IMAGE:-}" ]; then
   IMAGE="fdroid-shelf:e2e"
   "$docker" build --quiet --tag "$IMAGE" "$root"
@@ -186,7 +215,7 @@ services:
 YAML
 
 case $scenario in
-  manual | github | signer) "$scenario" ;;
+  manual | github | signer | restore) "$scenario" ;;
   *) fail "unknown scenario: $scenario" ;;
 esac
 echo "PASS: $scenario"
