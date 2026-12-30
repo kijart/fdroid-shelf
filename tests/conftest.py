@@ -46,5 +46,6 @@ def settings(tmp_path) -> Settings:
             "REPO_URL": "https://apps.example.org/fdroid/repo",
             "KEYSTORE_PASS": "secret123",
             "DATA_DIR": str(data),
+            "APPS_FILE": str(tmp_path / "config" / "apps.yaml"),
         }
     )

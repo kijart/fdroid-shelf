@@ -4,6 +4,7 @@ import threading
 
 import pytest
 
+from fdroid_shelf.github import DownloadError
 from fdroid_shelf.signing import prepare
 from fdroid_shelf.update import update
 
@@ -52,3 +53,36 @@ def test_second_update_waits_for_the_lock(settings, fake_run):
         assert second.is_alive() and not fake_run.named("--create-metadata")
     second.join(5)
     assert not second.is_alive() and fake_run.named("--create-metadata")
+
+
+def write_apps(settings, text):
+    settings.apps_file.parent.mkdir(exist_ok=True)
+    settings.apps_file.write_text(text)
+
+
+def test_one_failing_app_does_not_stop_the_rest(settings, fake_run, monkeypatch, caplog):
+    write_index(settings, 1)
+    write_apps(settings, "apps: {bad: {github: a/bad}, good: {github: a/good}}")
+    (settings.drop / "manual.apk").write_bytes(b"manual")
+    fetched = []
+
+    def fetch(app, settings):
+        if app.name == "bad":
+            raise DownloadError("no release")
+        fetched.append(app.name)
+
+    monkeypatch.setattr("fdroid_shelf.update.fetch", fetch)
+    assert update(settings) is False
+    assert fetched == ["good"]
+    assert "bad: no release" in caplog.text
+    assert list(settings.repo.glob("manual_*")) and fake_run.named("--create-metadata")
+
+
+def test_invalid_apps_file_still_publishes_manual_apks(settings, fake_run, caplog):
+    write_index(settings, 1)
+    write_apps(settings, "apps: [")
+    (settings.drop / "manual.apk").write_bytes(b"manual")
+    assert update(settings) is False
+    [problem] = [record for record in caplog.records if "apps.yaml" in record.message]
+    assert "\n" not in problem.message
+    assert list(settings.repo.glob("manual_*")) and fake_run.named("--create-metadata")

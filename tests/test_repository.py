@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from fdroid_shelf.apps import App
 from fdroid_shelf.repository import IndexingError, Published, build_index, clean, collect
 from fdroid_shelf.signing import prepare
 
@@ -112,3 +113,34 @@ def test_failed_index_raises_with_the_output(settings, fake_run):
     fake_run.fail("fdroid", output="ERROR: bad thing")
     with pytest.raises(IndexingError, match="bad thing"):
         build_index(settings)
+
+
+def test_pinned_app_keeps_only_that_version(settings):
+    package = "org.example.foo"
+    files = {
+        "foo_v1.apk": (package, 1),
+        "foo_v2.apk": (package, 2),
+        "foo-bar_v1.apk": ("org.example.bar", 1),
+        "manual_foo_12345678.apk": (package, 3),
+    }
+    apks = [Published(name, code, "ab" * 32, file) for file, (name, code) in files.items()]
+    for file in files:
+        (settings.repo / file).touch()
+    apps = [App("foo", "a/b", version="v1"), App("foo-bar", "a/c")]
+    assert clean(settings, apks, apps) is True
+    assert names(settings.repo) == ["foo-bar_v1.apk", "foo_v1.apk", "manual_foo_12345678.apk"]
+
+
+def test_pinned_app_keeps_the_others_until_it_is_published(settings):
+    (settings.repo / "foo_v2.apk").touch()
+    apks = [Published("org.example.foo", 2, "ab" * 32, "foo_v2.apk")]
+    assert clean(settings, apks, [App("foo", "a/b", version="v1")]) is False
+
+
+def test_pinned_version_is_kept_even_when_it_is_the_oldest(settings):
+    package = "org.example.foo"
+    apks = [Published(package, 1, "ab" * 32, "foo_v1.apk")]
+    apks += [Published(package, code, "ab" * 32, f"manual_{code}.apk") for code in (2, 3, 4)]
+    for apk in apks:
+        (settings.repo / apk.file).touch()
+    assert clean(settings, apks, [App("foo", "a/b", version="v1")]) is False

@@ -1,0 +1,14 @@
+# Copy to apps.yaml. It is read on every update, so no restart is needed.
+apps:
+  fossify-calculator:
+    github: FossifyOrg/Calculator
+
+  newpipe:
+    github: TeamNewPipe/NewPipe
+    # Regular expression for the whole name, needed when a release has several APKs.
+    apk: 'NewPipe_v[\d.]+\.apk'
+
+  # view-assist:
+  #   github: msp1974/ViewAssist_Companion_App
+  #   # Tag of a release, to stay on that version.
+  #   version: v0.14.2
