@@ -70,6 +70,14 @@ versions = json.load(sys.stdin)["packages"][sys.argv[1]]["versions"].values()
 print(*sorted(v["manifest"]["versionCode"] for v in versions))' "$1"
 }
 
+# metadata <package> <expression over app>
+metadata() {
+  curl -fsS "$REPO_URL/index-v2.json" | compose exec -T fdroid python3 -c '
+import json, sys
+app = json.load(sys.stdin)["packages"][sys.argv[1]]["metadata"]
+print(eval(sys.argv[2]))' "$1" "$2"
+}
+
 fingerprint() {
   compose exec -T fdroid \
     keytool -list -keystore /data/fdroid/keystore.p12 -storepass:env KEYSTORE_PASS | grep SHA-256
@@ -129,6 +137,13 @@ YAML
   compose exec -T fdroid fdroid-shelf update
   [ -n "$(versions org.fossify.notes)" ] || fail "Fossify Notes is not in the index"
   [ -n "$(versions org.schabi.newpipe)" ] || fail "NewPipe is not in the index"
+  expect "icon" "$(metadata org.fossify.notes 'bool(app["icon"]["en-US"]["name"])')" True
+  expect "description" "$(metadata org.fossify.notes 'bool(app["description"]["en-US"])')" True
+
+  mkdir -p "$work/data/fdroid/metadata/org.fossify.notes/en-US"
+  echo "By hand" >"$work/data/fdroid/metadata/org.fossify.notes/en-US/short_description.txt"
+  compose exec -T fdroid fdroid-shelf update
+  expect "text by hand first" "$(metadata org.fossify.notes 'app["summary"]["en-US"].strip()')" "By hand"
   expect "one APK per app" "$(find "$work/data/fdroid/repo" -name '*.apk' | wc -l | tr -d ' ')" 2
 }
 

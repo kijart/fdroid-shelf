@@ -1,6 +1,7 @@
 import hashlib
 import logging
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
@@ -21,13 +22,20 @@ class DownloadError(Exception):
     """An app could not be downloaded; the others go on."""
 
 
-def fetch(app: App, settings: Settings) -> str:
-    """Leave the APK of the wanted release in the repository and return its file name."""
+@dataclass(frozen=True)
+class Release:
+    tag: str
+    file: str
+
+
+def fetch(app: App, settings: Settings) -> Release:
+    """Leave the APK of the wanted release in the repository, unless it is already known."""
     release = _release(app, settings)
     asset = _choose(app, release)
-    name = file_name(app, release["tag_name"])
+    tag = release["tag_name"]
+    name = file_name(app, tag)
     if any((folder / name).exists() for folder in (settings.repo, settings.rejected)):
-        return name
+        return Release(tag, name)
     settings.staging.mkdir(exist_ok=True)
     staged = settings.staging / name
     try:
@@ -41,15 +49,15 @@ def fetch(app: App, settings: Settings) -> str:
             staged.replace(settings.repo / name)
     finally:
         staged.unlink(missing_ok=True)
-    log.info("%s: downloaded %s", app.name, release["tag_name"])
-    return name
+    log.info("%s: downloaded %s", app.name, tag)
+    return Release(tag, name)
 
 
 def get_json(path: str, settings: Settings) -> dict:
     headers = {"Accept": "application/vnd.github+json"}
     if settings.github_token:
         headers["Authorization"] = f"Bearer {settings.github_token}"
-    response = _get(f"{API}/{path}", headers=headers)
+    response = get(f"{API}/{path}", headers=headers)
     try:
         return response.json()
     except ValueError as error:
@@ -72,7 +80,15 @@ def _choose(app: App, release: dict) -> dict:
 
 
 def _download(asset: dict, target: Path) -> None:
-    response = _get(asset["browser_download_url"], stream=True)
+    checksum = save(asset["browser_download_url"], target)
+    expected = asset.get("digest")
+    if expected and expected != f"sha256:{checksum}":
+        raise DownloadError(f"{asset['name']}: the checksum is not the one GitHub publishes")
+
+
+def save(url: str, target: Path) -> str:
+    """Download a file and return its SHA-256."""
+    response = get(url, stream=True)
     checksum = hashlib.sha256()
     try:
         with target.open("wb") as file:
@@ -80,13 +96,11 @@ def _download(asset: dict, target: Path) -> None:
                 file.write(chunk)
                 checksum.update(chunk)
     except requests.RequestException as error:
-        raise DownloadError(f"{asset['name']}: {error}") from error
-    expected = asset.get("digest")
-    if expected and expected != f"sha256:{checksum.hexdigest()}":
-        raise DownloadError(f"{asset['name']}: the checksum is not the one GitHub publishes")
+        raise DownloadError(f"{target.name}: {error}") from error
+    return checksum.hexdigest()
 
 
-def _get(url: str, **options) -> requests.Response:
+def get(url: str, **options) -> requests.Response:
     try:
         response = requests.get(url, timeout=TIMEOUT, **options)
     except requests.RequestException as error:

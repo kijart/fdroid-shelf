@@ -5,7 +5,7 @@ import threading
 import pytest
 import yaml
 
-from fdroid_shelf.github import DownloadError
+from fdroid_shelf.github import DownloadError, Release
 from fdroid_shelf.signing import prepare
 from fdroid_shelf.update import update
 
@@ -112,9 +112,11 @@ def test_one_failing_app_does_not_stop_the_rest(settings, fdroid, monkeypatch, c
     def fetch(app, settings):
         if app.name == "bad":
             raise DownloadError("no release")
-        return apk(settings.repo, 1, package="org.example.good", name="good_v1.apk").name
+        file = apk(settings.repo, 1, package="org.example.good", name="good_v1.apk").name
+        return Release("v1", file)
 
     monkeypatch.setattr("fdroid_shelf.update.fetch", fetch)
+    monkeypatch.setattr("fdroid_shelf.update.fetch_information", lambda *args: False)
     assert update(settings) is False
     assert "bad: no release" in caplog.text
     assert len(names(settings.repo)) == 2
@@ -135,3 +137,22 @@ def test_versions_of_another_signer_do_not_push_out_the_good_one(settings, fdroi
         apk(settings.repo, code, signer=OTHER)
     assert update(settings) is False
     assert names(settings.repo) == ["org.example.app_1.apk"]
+
+
+def test_new_information_is_indexed(settings, fdroid, hub):
+    write_apps(settings, "apps: {app: {github: a/b}}")
+    apk(settings.repo, 1, name="app_v1.apk")
+    hub.release("v1", "app.apk")
+    hub.tree("v1", {"fastlane/metadata/android/en-US/short_description.txt": "Short"})
+    assert update(settings) is True
+    assert runs(fdroid) == 3  # first, new signer, new information
+    assert update(settings) is True
+    assert runs(fdroid) == 4
+
+
+def test_failure_getting_information_is_only_a_warning(settings, fdroid, hub, caplog):
+    write_apps(settings, "apps: {app: {github: a/b}}")
+    apk(settings.repo, 1, name="app_v1.apk")
+    hub.release("v1", "app.apk")
+    assert update(settings) is True
+    assert "app: " in caplog.text and "WARNING" in caplog.text

@@ -48,3 +48,10 @@ def test_the_password_is_not_in_the_error():
     with pytest.raises(ConfigError) as error:
         load_settings(BASE | {"KEYSTORE_PASS": "abc12"})
     assert "abc12" not in str(error.value)
+
+
+def test_locales():
+    assert load_settings(BASE).locales == ("en-US",)
+    assert load_settings(BASE | {"LOCALES": "en-US, es"}).locales == ("en-US", "es")
+    with pytest.raises(ConfigError, match="LOCALES"):
+        load_settings(BASE | {"LOCALES": "../etc"})

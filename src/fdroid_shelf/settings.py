@@ -18,6 +18,7 @@ class Settings:
     repo_description: str
     key_alias: str
     interval: int
+    locales: tuple[str, ...]
     github_token: str | None
     data: Path
     apps_file: Path
@@ -63,10 +64,20 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         repo_description=env.get("REPO_DESCRIPTION") or "Self-hosted Android apps",
         key_alias=env.get("KEY_ALIAS") or "fdroid",
         interval=_seconds(env.get("UPDATE_INTERVAL") or "6h"),
+        locales=_locales(env.get("LOCALES") or "en-US"),
         github_token=env.get("GITHUB_TOKEN") or None,
         data=Path(env.get("DATA_DIR") or "/data"),
         apps_file=Path(env.get("APPS_FILE") or "/config/apps.yaml"),
     )
+
+
+def _locales(value: str) -> tuple[str, ...]:
+    locales = tuple(value.replace(",", " ").split())
+    if not locales or not all(
+        re.fullmatch(r"[a-z]{2,3}(-[A-Za-z0-9]+)*", name) for name in locales
+    ):
+        raise ConfigError("LOCALES must be a list of languages, such as en-US,es")
+    return locales
 
 
 def _seconds(value: str) -> int:

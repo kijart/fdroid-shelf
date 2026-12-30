@@ -12,6 +12,7 @@ services:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       KEYSTORE_PASS: ${KEYSTORE_PASS:?}
       KEY_ALIAS: ${KEY_ALIAS:-fdroid}
+      LOCALES: ${LOCALES:-en-US}
       REPO_DESCRIPTION: ${REPO_DESCRIPTION:-Self-hosted Android apps}
       REPO_NAME: ${REPO_NAME:-F-Droid repository}
       REPO_URL: ${REPO_URL:?}
