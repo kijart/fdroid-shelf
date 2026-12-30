@@ -13,6 +13,8 @@ def prepare(settings: Settings) -> None:
     """Leave the folders, the signing key and the configuration of fdroidserver ready."""
     for folder in (settings.drop, settings.fdroid, settings.repo):
         _ensure_writable(folder)
+    if settings.metadata.exists():
+        _ensure_writable(settings.metadata)
     if settings.keystore.exists():
         _check_key(settings)
     elif (settings.repo / "entry.jar").exists():
@@ -64,6 +66,8 @@ def _create_key(settings: Settings) -> None:
 
 
 def _check_key(settings: Settings) -> None:
+    if not os.access(settings.keystore, os.R_OK):
+        raise ConfigError(f"{settings.keystore} cannot be read by user {os.getuid()}:{os.getgid()}")
     show = ["keytool", "-list", "-keystore", str(settings.keystore), *STOREPASS]
     if commands.run(show).returncode != 0:
         raise ConfigError(f"{settings.keystore} cannot be opened with KEYSTORE_PASS")
@@ -86,6 +90,9 @@ def _write_config(settings: Settings) -> None:
         "keypass": password,
     }
     path = settings.fdroid / "config.yml"
-    path.touch(mode=0o600)
-    path.chmod(0o600)
-    path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
+    try:
+        path.touch(mode=0o600)
+        path.chmod(0o600)
+        path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
+    except OSError as error:
+        raise ConfigError(f"{path} cannot be written: {error}") from error

@@ -74,3 +74,30 @@ def test_unwritable_folder_names_folder_and_user(settings, fake_run, folder):
     finally:
         path.chmod(0o700)
     assert str(path) in str(error.value) and str(os.getuid()) in str(error.value)
+
+
+@pytest.mark.skipif(os.getuid() == 0, reason="root can read anything")
+def test_unreadable_key_does_not_blame_the_password(settings, fake_run):
+    add_key(settings)
+    settings.keystore.chmod(0)
+    fake_run.fail("-list")
+    with pytest.raises(ConfigError, match=rf"keystore\.p12 .*{os.getuid()}") as error:
+        prepare(settings)
+    assert "KEYSTORE_PASS" not in str(error.value)
+
+
+@pytest.mark.skipif(os.getuid() == 0, reason="root can write anywhere")
+def test_unwritable_metadata_is_explained(settings, fake_run):
+    settings.metadata.mkdir(parents=True)
+    settings.metadata.chmod(0o500)
+    try:
+        with pytest.raises(ConfigError, match="metadata is not writable"):
+            prepare(settings)
+    finally:
+        settings.metadata.chmod(0o700)
+
+
+def test_unwritable_configuration_is_explained(settings, fake_run):
+    (settings.fdroid / "config.yml").mkdir(parents=True)
+    with pytest.raises(ConfigError, match=r"config\.yml"):
+        prepare(settings)
