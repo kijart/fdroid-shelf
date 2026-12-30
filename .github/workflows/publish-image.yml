@@ -12,6 +12,7 @@ on:
       - uv.lock
       - compose.yaml
       - tests/e2e.sh
+      - scripts/backup.sh
       - LICENSE
       - src/**
       - .github/workflows/publish-image.yml

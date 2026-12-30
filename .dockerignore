@@ -11,9 +11,11 @@
 **/.DS_Store
 **/*.apk
 **/*.p12
+backups
 config
 data
 docs
+scripts
 tests
 CLAUDE.local.md
 Dockerfile

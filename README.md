@@ -52,8 +52,12 @@ Not affiliated with F-Droid. The repository is built with its official tool,
 5. Open `REPO_URL` in a browser. The page has a QR code to add the repository to F-Droid, and the fingerprint of its
    key.
 
-6. **Back up the signing key and its password.** Without them, every device has to remove the repository and add it
-   again: [docs/backup.md](docs/backup.md).
+6. **Back up the signing key and its password**, and keep the file on another device. Without them, every device has to
+   remove the repository and add it again: [docs/backup.md](docs/backup.md).
+
+   ```sh
+   scripts/backup.sh
+   ```
 
 ## Usage
 

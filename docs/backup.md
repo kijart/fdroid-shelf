@@ -4,35 +4,45 @@ F-Droid clients trust a repository because of its signing key. Without the key, 
 be
 published for the devices that already have the repository: it has to be removed and added again on each one.
 
-## What to copy
+## Make a backup
+
+From the project folder:
+
+```sh
+scripts/backup.sh                    # in backups/
+scripts/backup.sh /path/to/folder    # somewhere else
+```
+
+It creates `fdroid-shelf-<date>.tar.gz`, readable only by its owner, with:
 
 | What | Why |
 |---|---|
 | `data/fdroid/keystore.p12` | The signing key. **Essential** |
-| `KEYSTORE_PASS`, from `.env` | The password of the key. **Essential** |
-| `KEY_ALIAS`, from `.env` | Only when it was changed |
-| `.env` and `config/apps.yaml` | The configuration. `.env` may contain a GitHub token |
+| `.env` | The password of the key, **essential**, and the rest of the configuration |
+| `config/apps.yaml` | The apps from GitHub |
 | `data/fdroid/metadata/` | The accepted signer of each app, and the icons and texts added by hand |
 
-The key and the password together allow publishing as this repository. A password manager is a good place for both.
+**The file is not encrypted.** With it, anyone can publish as this repository, and use the GitHub token if there is one.
+It belongs in a private place on another device, such as a password manager or an encrypted disk.
 
-APKs are not part of the backup. The ones from GitHub are downloaded again, but **the ones added by hand are not**: they
-are moved out of `data/apks/` when they are published, so the original files are better kept somewhere else.
+The key never changes, so one backup is enough to keep the devices working. A new one is useful after changing the
+configuration, adding icons or accepting a new signer.
 
-The key is created on the first start and never changes, so one copy of it is enough.
+APKs are not included. The ones from GitHub are downloaded again, but **the ones added by hand are not**: they are moved
+out of `data/apks/` when they are published, so the original files are better kept somewhere else.
 
 ## Restore
 
-1. Create the folders and put the files back in their place:
+1. In a new copy of the project, with no `data/` yet, create the folders and extract the backup:
 
    ```sh
    mkdir -p config data/apks data/fdroid/repo
-   cp /path/to/backup/keystore.p12 data/fdroid/
+   tar -xzf /path/to/fdroid-shelf-<date>.tar.gz
    ```
 
-2. Fill in `.env` with the same `KEYSTORE_PASS`, and `KEY_ALIAS` if it was changed.
+2. Check `REPO_URL`, `PUID` and `PGID` in `.env` if the server is another one.
 3. Put the APKs added by hand in `data/apks/`.
-4. Start it with `docker compose up -d`.
+4. Start it with `docker compose up -d --build`.
 
 The fingerprint must be the same as before:
 
@@ -41,7 +51,7 @@ docker compose exec fdroid sh -c \
   'keytool -list -keystore /data/fdroid/keystore.p12 -storepass:env KEYSTORE_PASS'
 ```
 
-`tests/e2e.sh restore` checks these steps with only the key and its password.
+`tests/e2e.sh restore` checks these steps.
 
 When the key is missing but a signed index exists, the container stops instead of creating a new key.
 

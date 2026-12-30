@@ -188,12 +188,20 @@ restore() {
   compose up --detach
   wait_for_index
   key=$(fingerprint)
+  echo "KEYSTORE_PASS=$KEYSTORE_PASS" >"$work/.env"
+  echo "apps: {}" >"$work/config/apps.yaml"
+  (cd "$work" && "$root/scripts/backup.sh" "$work/backups")
   compose down --timeout 5
 
-  # A new server with nothing but the key and its password.
-  mv "$work/data" "$work/lost"
-  mkdir -p "$work/data/apks" "$work/data/fdroid/repo"
-  cp -p "$work/lost/fdroid/keystore.p12" "$work/data/fdroid/"
+  # A new server with nothing but the backup.
+  mkdir "$work/lost"
+  mv "$work/data" "$work/config" "$work/.env" "$work/lost/"
+  mkdir -p "$work/config" "$work/data/apks" "$work/data/fdroid/repo"
+  tar -xzf "$work"/backups/fdroid-shelf-*.tar.gz -C "$work"
+  expect "same password" "$(cat "$work/.env")" "KEYSTORE_PASS=$KEYSTORE_PASS"
+  expect "same apps" "$(cat "$work/config/apps.yaml")" "apps: {}"
+  expect "same metadata" "$(ls "$work/data/fdroid/metadata")" "$(ls "$work/lost/data/fdroid/metadata")"
+  expect "private backup" "$(find "$work/backups" -name '*.tar.gz' -perm 600 | wc -l | tr -d ' ')" 1
   cp "$apk" "$work/data/apks/"
   compose up --detach
   wait_for_index
