@@ -72,16 +72,19 @@ class FakeGitHub:
         self.status = 200
         self.headers = {}
         self.cut = False
+        self.private = False
 
     def release(self, tag, *names, repo="a/b", digest=True, latest=True):
         assets = []
         for name in names:
             url = f"https://github.com/{repo}/releases/download/{tag}/{name}"
             content = f"{tag} {name}".encode()
-            self.files[url] = content
+            api = f"https://api.github.com/repos/{repo}/releases/assets/{len(self.files)}"
+            self.files[url] = self.files[api] = content
             assets.append(
                 {
                     "name": name,
+                    "url": api,
                     "browser_download_url": url,
                     "size": len(content),
                     "digest": f"sha256:{hashlib.sha256(content).hexdigest()}" if digest else None,
@@ -96,7 +99,9 @@ class FakeGitHub:
     def tree(self, tag, files, repo="a/b"):
         entries = []
         for path, text in files.items():
-            self.files[f"https://raw.githubusercontent.com/{repo}/{tag}/{path}"] = text.encode()
+            raw = f"https://raw.githubusercontent.com/{repo}/{tag}/{path}"
+            api = f"https://api.github.com/repos/{repo}/contents/{path}?ref={tag}"
+            self.files[raw] = self.files[api] = text.encode()
             entries.append({"path": path, "mode": "100644", "type": "blob", "size": len(text)})
         url = f"https://api.github.com/repos/{repo}/git/trees/{tag}?recursive=1"
         self.answers[url] = {"sha": "0" * 40, "tree": entries, "truncated": False}
@@ -111,7 +116,10 @@ class FakeGitHub:
         response.url = url
         response.status_code = self.status
         response.headers.update(self.headers)
-        if url in self.answers:
+        allowed = url.startswith("https://api.github.com/") and "Authorization" in (headers or {})
+        if self.private and not allowed:
+            response.status_code = 404
+        elif url in self.answers:
             body = self.answers[url]
             response.json = lambda: body
         elif url in self.files:

@@ -78,8 +78,7 @@ def assert_nothing_is_left(settings):
 
 def test_wrong_checksum_leaves_nothing(hub, settings):
     hub.release("v1.0", "app.apk")
-    [url] = hub.files
-    hub.files[url] = b"something else"
+    hub.files = dict.fromkeys(hub.files, b"something else")
     with pytest.raises(DownloadError, match="checksum"):
         fetch(App("app", "a/b"), settings)
     assert_nothing_is_left(settings)
@@ -117,3 +116,25 @@ def test_request_limit_names_the_token(hub, settings):
     hub.status, hub.headers = 403, {"X-RateLimit-Remaining": "0"}
     with pytest.raises(DownloadError, match="GITHUB_TOKEN"):
         fetch(App("app", "a/b"), settings)
+
+
+def test_private_repository_needs_the_token(hub, settings):
+    hub.release("v1.0", "app.apk")
+    hub.private = True
+    with pytest.raises(DownloadError, match="GITHUB_TOKEN"):
+        fetch(App("app", "a/b"), settings)
+    fetch(App("app", "a/b"), replace(settings, github_token="t0ken"))
+    assert (settings.repo / "app_v1.0.apk").read_bytes() == b"v1.0 app.apk"
+
+
+def test_api_is_asked_for_the_content_of_the_apk(hub, settings):
+    hub.release("v1.0", "app.apk")
+    fetch(App("app", "a/b"), replace(settings, github_token="t0ken"))
+    [accept] = [headers["Accept"] for url, headers in hub.requests if "/assets/" in url]
+    assert accept == "application/octet-stream"
+
+
+def test_expired_token_is_explained(hub, settings):
+    hub.status = 401
+    with pytest.raises(DownloadError, match="GITHUB_TOKEN is not valid or has expired"):
+        fetch(App("app", "a/b"), replace(settings, github_token="t0ken"))

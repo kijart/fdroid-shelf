@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fdroid_shelf.apps import App
-from fdroid_shelf.github import get_json, save
+from fdroid_shelf.github import download_file, get_json
 from fdroid_shelf.repository import Published
 from fdroid_shelf.settings import Settings
 
@@ -31,11 +31,10 @@ def fetch_information(app: App, tag: str, apk: Published, settings: Settings) ->
     shutil.rmtree(staged, ignore_errors=True)
     staged.mkdir(parents=True)
     tree = get_json(f"repos/{app.github}/git/trees/{quote(tag, safe='')}?recursive=1", settings)
-    raw = f"https://raw.githubusercontent.com/{app.github}/{quote(tag)}"
     for path, name in _wanted(tree["tree"], settings.locales, apk.version_code).items():
         target = staged / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        save(f"{raw}/{quote(path)}", target)
+        download_file(app, tag, path, target, settings)
     if not list(staged.glob(f"*/{SUMMARY}")):
         _use_repository_description(app, staged / settings.locales[0], settings)
 

@@ -39,7 +39,7 @@ def fetch(app: App, settings: Settings) -> Release:
     settings.staging.mkdir(exist_ok=True)
     staged = settings.staging / name
     try:
-        _download(asset, staged)
+        _download(asset, staged, settings)
         if not is_valid_apk(staged):
             raise DownloadError(f"{asset['name']} is not a complete, signed APK")
         # fdroidserver refuses to build an index with two identical files.
@@ -54,10 +54,7 @@ def fetch(app: App, settings: Settings) -> Release:
 
 
 def get_json(path: str, settings: Settings) -> dict:
-    headers = {"Accept": "application/vnd.github+json"}
-    if settings.github_token:
-        headers["Authorization"] = f"Bearer {settings.github_token}"
-    response = get(f"{API}/{path}", headers=headers)
+    response = _get(f"{API}/{path}", _headers(settings, "application/vnd.github+json"))
     try:
         return response.json()
     except ValueError as error:
@@ -79,16 +76,29 @@ def _choose(app: App, release: dict) -> dict:
     raise DownloadError(f"{release['tag_name']}: {problem}. APKs in the release: {found}")
 
 
-def _download(asset: dict, target: Path) -> None:
-    checksum = save(asset["browser_download_url"], target)
+def download_file(app: App, tag: str, path: str, target: Path, settings: Settings) -> None:
+    """Download one file of the repository of an app, as it was in a release."""
+    if settings.github_token:
+        url = f"{API}/repos/{app.github}/contents/{quote(path)}?ref={quote(tag, safe='')}"
+        _save(url, target, _headers(settings, "application/vnd.github.raw+json"))
+    else:
+        _save(f"https://raw.githubusercontent.com/{app.github}/{quote(tag)}/{quote(path)}", target)
+
+
+def _download(asset: dict, target: Path, settings: Settings) -> None:
+    if settings.github_token:
+        headers = _headers(settings, "application/octet-stream")
+        checksum = _save(asset["url"], target, headers)
+    else:
+        checksum = _save(asset["browser_download_url"], target)
     expected = asset.get("digest")
     if expected and expected != f"sha256:{checksum}":
         raise DownloadError(f"{asset['name']}: the checksum is not the one GitHub publishes")
 
 
-def save(url: str, target: Path) -> str:
+def _save(url: str, target: Path, headers: dict[str, str] | None = None) -> str:
     """Download a file and return its SHA-256."""
-    response = get(url, stream=True)
+    response = _get(url, headers, stream=True)
     checksum = hashlib.sha256()
     try:
         with target.open("wb") as file:
@@ -100,13 +110,26 @@ def save(url: str, target: Path) -> str:
     return checksum.hexdigest()
 
 
-def get(url: str, **options) -> requests.Response:
+def _headers(settings: Settings, accept: str) -> dict[str, str]:
+    headers = {"Accept": accept}
+    if settings.github_token:
+        headers["Authorization"] = f"Bearer {settings.github_token}"
+    return headers
+
+
+def _get(
+    url: str, headers: dict[str, str] | None = None, stream: bool = False
+) -> requests.Response:
     try:
-        response = requests.get(url, timeout=TIMEOUT, **options)
+        response = requests.get(url, headers=headers, timeout=TIMEOUT, stream=stream)
     except requests.RequestException as error:
         raise DownloadError(f"GitHub cannot be reached: {error}") from error
     if response.status_code in (403, 429) and response.headers.get("X-RateLimit-Remaining") == "0":
         raise DownloadError("request limit of GitHub reached; it is higher with GITHUB_TOKEN")
+    if response.status_code == 401:
+        raise DownloadError("GITHUB_TOKEN is not valid or has expired")
+    if response.status_code == 404:
+        raise DownloadError(f"{url} not found; if it is private, GITHUB_TOKEN needs access to it")
     if response.status_code != 200:
         raise DownloadError(f"GitHub answered {response.status_code} to {url}")
     return response

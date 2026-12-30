@@ -117,3 +117,12 @@ def test_source_code_is_filled_only_when_empty(hub, settings, before, after):
     path.write_text(f"Name: By hand\n{before}\nSummary: ''\n")
     fetch_information(APP, "v1", APK, settings)
     assert path.read_text() == f"Name: By hand\n{after}\nSummary: ''\n"
+
+
+def test_private_repository(hub, settings, folder):
+    hub.tree("v1", {f"{ANDROID}/en-US/short_description.txt": "Short"})
+    hub.private = True
+    fetch_information(APP, "v1", APK, replace(settings, github_token="t0ken"))
+    assert files(folder) == {"en-US/short_description.txt": "Short"}
+    accepted = {headers["Accept"] for url, headers in hub.requests if "/contents/" in url}
+    assert accepted == {"application/vnd.github.raw+json"}

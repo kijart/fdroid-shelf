@@ -8,6 +8,10 @@ apps:
     # Regular expression for the whole name, needed when a release has several APKs.
     apk: 'NewPipe_v[\d.]+\.apk'
 
+  # A private repository is set up in the same way, with a GITHUB_TOKEN in .env that can read it.
+  # my-app:
+  #   github: owner/my-private-app
+
   # view-assist:
   #   github: msp1974/ViewAssist_Companion_App
   #   # Tag of a release, to stay on that version.
