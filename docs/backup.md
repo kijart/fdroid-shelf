@@ -1,8 +1,7 @@
 # Backup of the signing key
 
 F-Droid clients trust a repository because of its signing key. Without the key, or without its password, no update can
-be
-published for the devices that already have the repository: it has to be removed and added again on each one.
+be published for the devices that already have the repository: it has to be removed and added again on each one.
 
 ## Make a backup
 
@@ -61,8 +60,7 @@ Without a copy of `data/fdroid/metadata/`, the first APK of each app is trusted 
 
 The signer of the first APK of each app is written in `data/fdroid/metadata/<package>.yml`, and APKs signed with any
 other key are moved to `data/fdroid/rejected/`. A project may change its key for a good reason, which is better
-confirmed
-on its website before going on:
+confirmed on its website before going on:
 
 1. See the signer of the rejected APK:
 
