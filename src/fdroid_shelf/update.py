@@ -4,7 +4,15 @@ import logging
 from fdroid_shelf.apps import App, load_apps
 from fdroid_shelf.github import DownloadError, Release, fetch
 from fdroid_shelf.information import fetch_information
-from fdroid_shelf.repository import Published, build_index, clean, collect, pin_signers, reject
+from fdroid_shelf.repository import (
+    Published,
+    build_index,
+    build_index_without_broken,
+    clean,
+    collect,
+    pin_signers,
+    reject,
+)
 from fdroid_shelf.settings import ConfigError, Settings
 
 log = logging.getLogger(__name__)
@@ -22,7 +30,8 @@ def update(settings: Settings) -> bool:
             except (DownloadError, OSError) as error:
                 problems.append(f"{app.name}: {error}")
         problems += collect(settings)
-        published = build_index(settings)
+        published, broken = build_index_without_broken(settings)
+        problems += broken
         if pin_signers(settings, published):
             published = build_index(settings)
         problems += reject(settings, published)

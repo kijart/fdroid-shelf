@@ -54,7 +54,7 @@ def test_no_match_lists_what_there_is(hub, settings):
 def test_known_version_is_not_downloaded_again(hub, settings, folder):
     hub.release("v1.0", "app.apk")
     getattr(settings, folder).mkdir(exist_ok=True)
-    (getattr(settings, folder) / "app_v1.0.apk").touch()
+    (getattr(settings, folder) / "app_v1.0.apk").write_bytes(b"v1.0 app.apk")
     assert fetch(App("app", "a/b"), settings).file == "app_v1.0.apk"
     assert hub.downloads() == []
 
@@ -138,3 +138,21 @@ def test_expired_token_is_explained(hub, settings):
     hub.status = 401
     with pytest.raises(DownloadError, match="FDROID_GITHUB_TOKEN is not valid or has expired"):
         fetch(App("app", "a/b"), replace(settings, github_token="t0ken"))
+
+
+@pytest.mark.parametrize("digest", [True, False])
+def test_corrected_filter_downloads_the_other_apk(hub, settings, digest):
+    hub.release("v1.0", "app-x86.apk", "app-arm64.apk", digest=digest)
+    fetch(App("app", "a/b", apk="app-x86.apk"), settings)
+    fetch(App("app", "a/b", apk="app-arm64.apk"), settings)
+    assert (settings.repo / "app_v1.0.apk").read_bytes() == b"v1.0 app-arm64.apk"
+    assert names(settings.repo) == ["app_v1.0.apk"]
+
+
+def test_replaced_file_of_the_same_tag_is_downloaded(hub, settings):
+    app = App("app", "a/b", version="nightly")
+    hub.release("nightly", "app.apk", content=b"monday")
+    fetch(app, settings)
+    hub.release("nightly", "app.apk", content=b"friday")
+    fetch(app, settings)
+    assert (settings.repo / "app_nightly.apk").read_bytes() == b"friday"

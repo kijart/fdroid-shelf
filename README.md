@@ -154,7 +154,7 @@ Vulnerabilities are reported as [SECURITY.md](SECURITY.md) explains.
 |---|---|
 | `is not writable by user` | `PUID` and `PGID` are not the owner of `data/` |
 | `not found; if private…` | Wrong name, no published release, or a token without access |
-| `moved to rejected/` | APK signed with another key, or not valid |
+| `moved to rejected/` | APK signed with another key, or that fdroidserver cannot process |
 | An app cannot be updated on the device | It was installed from another source with another signature. Android asks to uninstall it first, which deletes its data |
 
 ## AI assistance

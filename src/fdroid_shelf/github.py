@@ -8,7 +8,7 @@ from urllib.parse import quote
 import requests
 
 from fdroid_shelf.apps import App
-from fdroid_shelf.repository import file_name, is_valid_apk, same_content
+from fdroid_shelf.repository import file_name, is_valid_apk, same_content, sha256
 from fdroid_shelf.settings import Settings
 
 API = "https://api.github.com"
@@ -34,7 +34,7 @@ def fetch(app: App, settings: Settings) -> Release:
     asset = _choose(app, release)
     tag = release["tag_name"]
     name = file_name(app, tag)
-    if any((folder / name).exists() for folder in (settings.repo, settings.rejected)):
+    if any(_is_current(folder / name, asset) for folder in (settings.repo, settings.rejected)):
         return Release(tag, name)
     settings.staging.mkdir(exist_ok=True)
     staged = settings.staging / name
@@ -51,6 +51,16 @@ def fetch(app: App, settings: Settings) -> Release:
         staged.unlink(missing_ok=True)
     log.info("%s: downloaded %s", app.name, tag)
     return Release(tag, name)
+
+
+def _is_current(path: Path, asset: dict) -> bool:
+    """Tell whether a file is that asset: the tag is the same after changing the filter of the app
+    or when a project replaces the files of a release.
+    """
+    if not path.exists() or path.stat().st_size != asset["size"]:
+        return False
+    digest = asset.get("digest")
+    return not digest or digest == f"sha256:{sha256(path)}"
 
 
 def get_json(path: str, settings: Settings) -> dict:

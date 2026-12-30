@@ -44,6 +44,10 @@ class Settings:
         return self.fdroid / "staging"
 
     @property
+    def suspects(self) -> Path:
+        return self.fdroid / "suspects"
+
+    @property
     def rejected(self) -> Path:
         return self.fdroid / "rejected"
 

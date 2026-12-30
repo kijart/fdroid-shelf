@@ -13,6 +13,8 @@ from fdroid_shelf import commands
 from fdroid_shelf.apps import App
 from fdroid_shelf.settings import Settings
 
+INDEX = "index-v2.json"
+
 log = logging.getLogger(__name__)
 
 
@@ -62,10 +64,8 @@ def _publish(settings: Settings, path: Path) -> None:
         path.unlink()
         log.info("%s: already published as %s", path.name, same.name)
         return
-    with path.open("rb") as file:
-        checksum = hashlib.file_digest(file, "sha256").hexdigest()
     stem = safe_name(path.stem) or "app"
-    name = f"manual_{stem}_{checksum[:8]}.apk"
+    name = f"manual_{stem}_{sha256(path)[:8]}.apk"
     # Staged elsewhere because fdroidserver also indexes unknown files left in repo/.
     settings.staging.mkdir(exist_ok=True)
     staged = settings.staging / name
@@ -73,6 +73,11 @@ def _publish(settings: Settings, path: Path) -> None:
     staged.replace(settings.repo / name)
     path.unlink()
     log.info("%s: added as %s", path.name, name)
+
+
+def sha256(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def same_content(path: Path, folder: Path) -> Path | None:
@@ -84,9 +89,51 @@ def build_index(settings: Settings) -> list[Published]:
     result = commands.run(["fdroid", "update", "--create-metadata"], cwd=settings.fdroid)
     if result.returncode != 0:
         raise IndexingError(f"fdroid update failed: {(result.stdout + result.stderr).strip()}")
-    index_file = settings.repo / "index-v2.json"
-    if not index_file.exists():
-        raise IndexingError(f"fdroid update did not create {index_file}")
+    if not (settings.repo / INDEX).exists():
+        raise IndexingError(f"fdroid update did not create {settings.repo / INDEX}")
+    return _read_index(settings)
+
+
+def build_index_without_broken(settings: Settings) -> tuple[list[Published], list[str]]:
+    """Build the index leaving out the new APKs that make fdroidserver fail.
+
+    fdroidserver stops at the first APK it cannot process, without saying which one it is.
+    """
+    _restore_suspects(settings)
+    try:
+        return build_index(settings), []
+    except IndexingError:
+        indexed = settings.repo / INDEX
+        known = {apk.file for apk in _read_index(settings)} if indexed.exists() else set()
+        suspects = [apk for apk in sorted(settings.repo.glob("*.apk")) if apk.name not in known]
+        if not suspects:
+            raise
+    problems = []
+    settings.suspects.mkdir(exist_ok=True)
+    for apk in suspects:
+        apk.replace(settings.suspects / apk.name)
+    try:
+        published = build_index(settings)
+        for apk in suspects:
+            (settings.suspects / apk.name).replace(apk)
+            try:
+                published = build_index(settings)
+            except IndexingError:
+                settings.rejected.mkdir(exist_ok=True)
+                apk.replace(settings.rejected / apk.name)
+                problems.append(f"{apk.name}: moved to rejected/, fdroidserver cannot process it")
+    finally:
+        _restore_suspects(settings)
+    return published, problems
+
+
+def _restore_suspects(settings: Settings) -> None:
+    for apk in settings.suspects.glob("*.apk"):
+        apk.replace(settings.repo / apk.name)
+
+
+def _read_index(settings: Settings) -> list[Published]:
+    index_file = settings.repo / INDEX
     index = json.loads(index_file.read_text(encoding="utf-8"))
     return [
         Published(

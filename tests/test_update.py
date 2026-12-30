@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from fdroid_shelf.github import DownloadError, Release
+from fdroid_shelf.repository import IndexingError
 from fdroid_shelf.signing import prepare
 from fdroid_shelf.update import update
 
@@ -20,6 +21,8 @@ def fdroid(settings, fake_run):
         packages = {}
         for path in sorted(settings.repo.glob("*.apk")):
             apk = json.loads(path.read_text())
+            if not apk["code"]:
+                return "AttributeError: 'NoneType' object has no attribute 'startswith'"
             metadata = settings.metadata / f"{apk['package']}.yml"
             metadata.parent.mkdir(exist_ok=True)
             if not metadata.exists():
@@ -141,8 +144,8 @@ def test_versions_of_another_signer_do_not_push_out_the_good_one(settings, fdroi
 
 def test_new_information_is_indexed(settings, fdroid, hub):
     write_apps(settings, "apps: {app: {github: a/b}}")
-    apk(settings.repo, 1, name="app_v1.apk")
-    hub.release("v1", "app.apk")
+    file = apk(settings.repo, 1, name="app_v1.apk")
+    hub.release("v1", "app.apk", content=file.read_bytes())
     hub.tree("v1", {"fastlane/metadata/android/en-US/short_description.txt": "Short"})
     assert update(settings) is True
     assert runs(fdroid) == 3  # first, new signer, new information
@@ -152,7 +155,35 @@ def test_new_information_is_indexed(settings, fdroid, hub):
 
 def test_failure_getting_information_is_only_a_warning(settings, fdroid, hub, caplog):
     write_apps(settings, "apps: {app: {github: a/b}}")
-    apk(settings.repo, 1, name="app_v1.apk")
-    hub.release("v1", "app.apk")
+    file = apk(settings.repo, 1, name="app_v1.apk")
+    hub.release("v1", "app.apk", content=file.read_bytes())
     assert update(settings) is True
     assert "app: " in caplog.text and "WARNING" in caplog.text
+
+
+def test_apk_that_breaks_the_index_does_not_stop_the_rest(settings, fdroid, caplog):
+    apk(settings.drop, 1)
+    assert update(settings) is True
+    apk(settings.drop, None, package="org.example.bad", name="bad.apk")
+    apk(settings.drop, 2)
+    assert update(settings) is False
+    assert len(names(settings.repo)) == 2
+    [bad] = names(settings.rejected)
+    assert bad.startswith("manual_bad_") and bad in caplog.text
+    assert update(settings) is True
+
+
+def test_failure_without_a_guilty_apk_keeps_them_all(settings, fdroid):
+    apk(settings.repo, 1)
+    apk(settings.repo, 2)
+    fdroid.fail("--create-metadata", output="no space left on device")
+    with pytest.raises(IndexingError, match="no space"):
+        update(settings)
+    assert len(names(settings.repo)) == 2 and names(settings.rejected) == []
+
+
+def test_apks_set_aside_by_an_interrupted_update_come_back(settings, fdroid):
+    settings.suspects.mkdir(parents=True)
+    apk(settings.suspects, 1)
+    assert update(settings) is True
+    assert len(names(settings.repo)) == 1 and names(settings.suspects) == []

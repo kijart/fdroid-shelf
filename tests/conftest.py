@@ -17,12 +17,12 @@ class FakeRun:
     def __init__(self):
         self.calls: list[list[str]] = []
         self.failures: list[tuple[set[str], str]] = []
-        self.actions: dict[str, Callable[[], None]] = {}
+        self.actions: dict[str, Callable[[], str | None]] = {}
 
     def fail(self, *words: str, output: str = "") -> None:
         self.failures.append((set(words), output))
 
-    def on(self, word: str, action: Callable[[], None]) -> None:
+    def on(self, word: str, action: Callable[[], str | None]) -> None:
         self.actions[word] = action
 
     def __call__(self, args, cwd=None):
@@ -33,8 +33,8 @@ class FakeRun:
         if "-genkeypair" in args:
             Path(args[args.index("-keystore") + 1]).write_bytes(b"key")
         for word, action in self.actions.items():
-            if word in args:
-                action()
+            if word in args and (error := action()):
+                return subprocess.CompletedProcess(args, 1, "", error)
         return subprocess.CompletedProcess(args, 0, "", "")
 
     def named(self, word: str) -> list[list[str]]:
@@ -74,20 +74,20 @@ class FakeGitHub:
         self.cut = False
         self.private = False
 
-    def release(self, tag, *names, repo="a/b", digest=True, latest=True):
+    def release(self, tag, *names, repo="a/b", digest=True, latest=True, content=None):
         assets = []
         for name in names:
             url = f"https://github.com/{repo}/releases/download/{tag}/{name}"
-            content = f"{tag} {name}".encode()
+            data = content or f"{tag} {name}".encode()
             api = f"https://api.github.com/repos/{repo}/releases/assets/{len(self.files)}"
-            self.files[url] = self.files[api] = content
+            self.files[url] = self.files[api] = data
             assets.append(
                 {
                     "name": name,
                     "url": api,
                     "browser_download_url": url,
-                    "size": len(content),
-                    "digest": f"sha256:{hashlib.sha256(content).hexdigest()}" if digest else None,
+                    "size": len(data),
+                    "digest": f"sha256:{hashlib.sha256(data).hexdigest()}" if digest else None,
                 }
             )
         body = {"tag_name": tag, "assets": assets}
