@@ -153,6 +153,11 @@ Vulnerabilities are reported as [SECURITY.md](SECURITY.md) explains.
 | `moved to rejected/` | APK signed with another key, or not valid |
 | An app cannot be updated on the device | It was installed from another source with another signature. Android asks to uninstall it first, which deletes its data |
 
+## AI assistance
+
+This project was developed with the help of AI coding assistants, used to generate and refactor code. All code has been
+manually reviewed and tested; the design, decisions and responsibility remain with the author.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
