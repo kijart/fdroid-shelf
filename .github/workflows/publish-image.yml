@@ -16,6 +16,7 @@ on:
       - LICENSE
       - src/**
       - .github/workflows/publish-image.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
