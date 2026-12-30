@@ -9,7 +9,7 @@ services:
       - ./data/apks:/data/apks
       - ./data/fdroid:/data/fdroid
     environment:
-      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      FDROID_GITHUB_TOKEN: ${FDROID_GITHUB_TOKEN:-}
       KEYSTORE_PASS: ${KEYSTORE_PASS:?}
       KEY_ALIAS: ${KEY_ALIAS:-fdroid}
       LOCALES: ${LOCALES:-en-US}

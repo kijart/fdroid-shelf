@@ -15,6 +15,7 @@ class App:
     github: str
     apk: str | None = None
     version: str | None = None
+    info: str | None = None
 
 
 def load_apps(path: Path) -> list[App]:
@@ -42,13 +43,14 @@ def _app(name: object, options: object) -> App:
         raise invalid("the name must have only a-z, 0-9 and hyphens, and cannot be manual")
     if not isinstance(options, dict) or "github" not in options:
         raise invalid("github is missing")
-    if unknown := set(options) - {"github", "apk", "version"}:
+    if unknown := set(options) - {"github", "apk", "version", "info"}:
         raise invalid(f"unknown option {', '.join(map(str, sorted(unknown, key=str)))}")
     for key, value in options.items():
         if not isinstance(value, str):
             raise invalid(f"{key} must be text, in quotes if it is a number")
-    if not re.fullmatch(r"[\w.-]+/[\w.-]+", options["github"]):
-        raise invalid("github must be owner/repository")
+    for key in ("github", "info"):
+        if key in options and not re.fullmatch(r"[\w.-]+/[\w.-]+", options[key]):
+            raise invalid(f"{key} must be owner/repository")
     try:
         re.compile(options.get("apk", ""))
     except re.error as error:

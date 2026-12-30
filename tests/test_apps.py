@@ -7,7 +7,7 @@ from fdroid_shelf.settings import ConfigError
 
 def write(tmp_path, apps):
     path = tmp_path / "apps.yaml"
-    path.write_text(yaml.safe_dump({"apps": apps}))
+    path.write_text(yaml.safe_dump({"apps": apps}, sort_keys=False))
     return path
 
 
@@ -17,11 +17,13 @@ def test_apps_are_read(tmp_path):
         {
             "newpipe": {"github": "TeamNewPipe/NewPipe", "apk": r"NewPipe_v[\d.]+\.apk"},
             "vaca": {"github": "msp1974/ViewAssist_Companion_App", "version": "v0.14.2"},
+            "infinity": {"github": "me/builder", "info": "Docile-Alligator/Infinity-For-Reddit"},
         },
     )
     assert load_apps(path) == [
         App("newpipe", "TeamNewPipe/NewPipe", apk=r"NewPipe_v[\d.]+\.apk"),
         App("vaca", "msp1974/ViewAssist_Companion_App", version="v0.14.2"),
+        App("infinity", "me/builder", info="Docile-Alligator/Infinity-For-Reddit"),
     ]
 
 
@@ -42,6 +44,7 @@ def test_missing_or_empty_file_is_an_empty_list(tmp_path, content):
         {"app": None},
         {"app": {"github": "https://github.com/a/b"}},
         {"app": {"github": "a/b", "apk": "("}},
+        {"app": {"github": "a/b", "info": "https://github.com/c/d"}},
         {"app": {"github": "a/b", "verison": "1"}},
         {"app": {"github": "a/b", "version": 1.4}},
     ],

@@ -65,7 +65,7 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         key_alias=env.get("KEY_ALIAS") or "fdroid",
         interval=_seconds(env.get("UPDATE_INTERVAL") or "6h"),
         locales=_locales(env.get("LOCALES") or "en-US"),
-        github_token=env.get("GITHUB_TOKEN") or None,
+        github_token=env.get("FDROID_GITHUB_TOKEN") or None,
         data=Path(env.get("DATA_DIR") or "/data"),
         apps_file=Path(env.get("APPS_FILE") or "/config/apps.yaml"),
     )

@@ -14,7 +14,7 @@ def test_defaults():
 
 
 def test_empty_optional_values_use_the_defaults():
-    s = load_settings(BASE | {"UPDATE_INTERVAL": "", "KEY_ALIAS": "", "GITHUB_TOKEN": ""})
+    s = load_settings(BASE | {"UPDATE_INTERVAL": "", "KEY_ALIAS": "", "FDROID_GITHUB_TOKEN": ""})
     assert (s.interval, s.key_alias, s.github_token) == (21600, "fdroid", None)
 
 
@@ -55,3 +55,8 @@ def test_locales():
     assert load_settings(BASE | {"LOCALES": "en-US, es"}).locales == ("en-US", "es")
     with pytest.raises(ConfigError, match="LOCALES"):
         load_settings(BASE | {"LOCALES": "../etc"})
+
+
+def test_token_of_the_terminal_is_not_used():
+    assert load_settings(BASE | {"GITHUB_TOKEN": "other"}).github_token is None
+    assert load_settings(BASE | {"FDROID_GITHUB_TOKEN": "mine"}).github_token == "mine"

@@ -126,3 +126,27 @@ def test_private_repository(hub, settings, folder):
     assert files(folder) == {"en-US/short_description.txt": "Short"}
     accepted = {headers["Accept"] for url, headers in hub.requests if "/contents/" in url}
     assert accepted == {"application/vnd.github.raw+json"}
+
+
+def test_information_of_another_repository(hub, settings, folder):
+    app = App("app", "a/b", info="up/stream")
+    summary = f"{ANDROID}/en-US/short_description.txt"
+    hub.tree("v1", {summary: "Builder"})
+    hub.tree("HEAD", {summary: "Original"}, repo="up/stream")
+    settings.metadata.mkdir()
+    path = settings.metadata / "org.example.app.yml"
+    path.write_text("SourceCode: ''\n")
+    assert fetch_information(app, "v1", APK, settings) is True
+    assert files(folder) == {"en-US/short_description.txt": "Original"}
+    assert path.read_text() == "SourceCode: https://github.com/up/stream\n"
+
+
+def test_information_of_another_repository_is_refreshed_with_each_release(hub, settings, folder):
+    app = App("app", "a/b", info="up/stream")
+    summary = f"{ANDROID}/en-US/short_description.txt"
+    hub.tree("HEAD", {summary: "One"}, repo="up/stream")
+    fetch_information(app, "v1", APK, settings)
+    hub.tree("HEAD", {summary: "Two"}, repo="up/stream")
+    assert fetch_information(app, "v1", APK, settings) is False
+    assert fetch_information(app, "v2", APK, settings) is True
+    assert files(folder) == {"en-US/short_description.txt": "Two"}

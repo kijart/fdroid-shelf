@@ -114,14 +114,14 @@ def test_missing_release_is_explained(hub, settings):
 
 def test_request_limit_names_the_token(hub, settings):
     hub.status, hub.headers = 403, {"X-RateLimit-Remaining": "0"}
-    with pytest.raises(DownloadError, match="GITHUB_TOKEN"):
+    with pytest.raises(DownloadError, match="FDROID_GITHUB_TOKEN"):
         fetch(App("app", "a/b"), settings)
 
 
 def test_private_repository_needs_the_token(hub, settings):
     hub.release("v1.0", "app.apk")
     hub.private = True
-    with pytest.raises(DownloadError, match="GITHUB_TOKEN"):
+    with pytest.raises(DownloadError, match="FDROID_GITHUB_TOKEN"):
         fetch(App("app", "a/b"), settings)
     fetch(App("app", "a/b"), replace(settings, github_token="t0ken"))
     assert (settings.repo / "app_v1.0.apk").read_bytes() == b"v1.0 app.apk"
@@ -136,5 +136,5 @@ def test_api_is_asked_for_the_content_of_the_apk(hub, settings):
 
 def test_expired_token_is_explained(hub, settings):
     hub.status = 401
-    with pytest.raises(DownloadError, match="GITHUB_TOKEN is not valid or has expired"):
+    with pytest.raises(DownloadError, match="FDROID_GITHUB_TOKEN is not valid or has expired"):
         fetch(App("app", "a/b"), replace(settings, github_token="t0ken"))

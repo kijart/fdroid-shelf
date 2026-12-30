@@ -76,13 +76,13 @@ def _choose(app: App, release: dict) -> dict:
     raise DownloadError(f"{release['tag_name']}: {problem}. APKs in the release: {found}")
 
 
-def download_file(app: App, tag: str, path: str, target: Path, settings: Settings) -> None:
-    """Download one file of the repository of an app, as it was in a release."""
+def download_file(repository: str, ref: str, path: str, target: Path, settings: Settings) -> None:
+    """Download one file of a repository, as it was in a tag."""
     if settings.github_token:
-        url = f"{API}/repos/{app.github}/contents/{quote(path)}?ref={quote(tag, safe='')}"
+        url = f"{API}/repos/{repository}/contents/{quote(path)}?ref={quote(ref, safe='')}"
         _save(url, target, _headers(settings, "application/vnd.github.raw+json"))
     else:
-        _save(f"https://raw.githubusercontent.com/{app.github}/{quote(tag)}/{quote(path)}", target)
+        _save(f"https://raw.githubusercontent.com/{repository}/{quote(ref)}/{quote(path)}", target)
 
 
 def _download(asset: dict, target: Path, settings: Settings) -> None:
@@ -125,11 +125,11 @@ def _get(
     except requests.RequestException as error:
         raise DownloadError(f"GitHub cannot be reached: {error}") from error
     if response.status_code in (403, 429) and response.headers.get("X-RateLimit-Remaining") == "0":
-        raise DownloadError("request limit of GitHub reached; it is higher with GITHUB_TOKEN")
+        raise DownloadError("request limit of GitHub reached; FDROID_GITHUB_TOKEN raises it")
     if response.status_code == 401:
-        raise DownloadError("GITHUB_TOKEN is not valid or has expired")
+        raise DownloadError("FDROID_GITHUB_TOKEN is not valid or has expired")
     if response.status_code == 404:
-        raise DownloadError(f"{url} not found; if it is private, GITHUB_TOKEN needs access to it")
+        raise DownloadError(f"{url} not found; if private, FDROID_GITHUB_TOKEN needs access")
     if response.status_code != 200:
         raise DownloadError(f"GitHub answered {response.status_code} to {url}")
     return response
