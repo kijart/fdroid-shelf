@@ -168,6 +168,17 @@ signer() {
   fi
   expect "only the known signer" "$(versions org.fossify.math)" 9
   expect "rejected APK" "$(find "$work/data/fdroid/rejected" -name 'manual_resigned_*.apk' | wc -l | tr -d ' ')" 1
+
+  # Accept it, as docs/backup.md explains.
+  local file=$work/data/fdroid/metadata/org.fossify.math.yml known new_key
+  known=$(sed -n 's/^AllowedAPKSigningKeys: //p' "$file")
+  new_key=$(compose exec -T fdroid sh -c 'apksigner verify --print-certs /data/fdroid/rejected/*.apk' |
+    sed -n 's/.*certificate SHA-256 digest: //p')
+  sed "s/^AllowedAPKSigningKeys:.*/AllowedAPKSigningKeys: [$known, $new_key]/" "$file" >"$work/new.yml"
+  cp "$work/new.yml" "$file"
+  mv "$work"/data/fdroid/rejected/*.apk "$work/data/apks/"
+  compose exec -T fdroid fdroid-shelf update
+  expect "accepted signer" "$(versions org.fossify.math)" "9 10"
 }
 
 restore() {

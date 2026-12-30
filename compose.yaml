@@ -3,6 +3,8 @@ name: fdroid-shelf
 
 services:
   fdroid:
+    # To use the published image, uncomment it and remove build.
+    # image: ghcr.io/kijart/fdroid-shelf:0.1.0 # x-release-please-version
     build: .
     volumes:
       - ./config:/config:ro
