@@ -86,7 +86,7 @@ def build_index(settings: Settings) -> list[Published]:
         raise IndexingError(f"fdroid update failed: {(result.stdout + result.stderr).strip()}")
     index_file = settings.repo / "index-v2.json"
     if not index_file.exists():
-        return []
+        raise IndexingError(f"fdroid update did not create {index_file}")
     index = json.loads(index_file.read_text(encoding="utf-8"))
     return [
         Published(
@@ -98,6 +98,38 @@ def build_index(settings: Settings) -> list[Published]:
         for package, app in index["packages"].items()
         for version in app["versions"].values()
     ]
+
+
+def pin_signers(settings: Settings, published: list[Published]) -> bool:
+    """Accept from now on only the current signer of each new app; tell whether any was new."""
+    first: dict[str, Published] = {}
+    for apk in sorted(published, key=lambda apk: apk.version_code):
+        first.setdefault(apk.package, apk)
+    changed = False
+    for package, apk in first.items():
+        path = settings.metadata / f"{package}.yml"
+        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        if re.search(r"^AllowedAPKSigningKeys\s*:", text, re.MULTILINE):
+            continue
+        separator = "\n" if text and not text.endswith("\n") else ""
+        with path.open("a", encoding="utf-8") as file:
+            file.write(f"{separator}AllowedAPKSigningKeys: {apk.signer}\n")
+        log.info("%s: only APKs signed with %s are accepted from now on", package, apk.signer)
+        changed = True
+    return changed
+
+
+def reject(settings: Settings, published: list[Published]) -> list[str]:
+    """Move the APKs that are not in the index out of the public folder."""
+    known = {apk.file for apk in published}
+    problems = []
+    for path in sorted(settings.repo.glob("*.apk")):
+        if path.name in known:
+            continue
+        settings.rejected.mkdir(exist_ok=True)
+        path.replace(settings.rejected / path.name)
+        problems.append(f"{path.name}: moved to rejected/, its signature or format is not accepted")
+    return problems
 
 
 def clean(

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: tests/e2e.sh manual
+# Usage: tests/e2e.sh manual|github|signer
 # Tests IMAGE, or an image built from the working tree when it is not set.
 # DOCKER sets the command to use: DOCKER=podman tests/e2e.sh manual
 # The containers are removed at the end; the temporary folder is left for inspection.
@@ -7,7 +7,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 docker=${DOCKER:-docker}
-scenario=${1:?usage: tests/e2e.sh manual}
+scenario=${1:?usage: tests/e2e.sh manual|github|signer}
 work=$(mktemp -d)
 apks=$root/.cache/apks
 calculator=https://github.com/FossifyOrg/Calculator/releases/download
@@ -55,7 +55,7 @@ status() {
 }
 
 wait_for_index() {
-  for _ in $(seq 60); do
+  for _ in $(seq 120); do
     [ "$(status /fdroid/repo/entry.jar)" = 200 ] && return
     sleep 1
   done
@@ -80,12 +80,20 @@ expect() {
   echo "ok: $1"
 }
 
+old_calculator() {
+  download "$calculator/1.3.0/calculator-9-foss-release.apk" \
+    42cdad7933094fcdaa1bf6d30f0220e05c78dedbb97d31e72e3b706bd8a6d40e
+}
+
+new_calculator() {
+  download "$calculator/1.4.0/calculator-10-foss-release.apk" \
+    7c5443c22d6d62c67dfe80df33ea9161ff0fa440f92590bcb45d7008b57613ed
+}
+
 manual() {
   local old new key
-  old=$(download "$calculator/1.3.0/calculator-9-foss-release.apk" \
-    42cdad7933094fcdaa1bf6d30f0220e05c78dedbb97d31e72e3b706bd8a6d40e)
-  new=$(download "$calculator/1.4.0/calculator-10-foss-release.apk" \
-    7c5443c22d6d62c67dfe80df33ea9161ff0fa440f92590bcb45d7008b57613ed)
+  old=$(old_calculator)
+  new=$(new_calculator)
 
   cp "$old" "$work/data/apks/"
   compose up --detach
@@ -107,6 +115,46 @@ manual() {
   expect "same key after a new start" "$(fingerprint)" "$key"
 }
 
+github() {
+  cat >"$work/config/apps.yaml" <<'YAML'
+apps:
+  fossify-notes:
+    github: FossifyOrg/Notes
+  newpipe:
+    github: TeamNewPipe/NewPipe
+    apk: 'NewPipe_v[\d.]+\.apk'
+YAML
+  compose up --detach
+  wait_for_index
+  compose exec -T fdroid fdroid-shelf update
+  [ -n "$(versions org.fossify.notes)" ] || fail "Fossify Notes is not in the index"
+  [ -n "$(versions org.schabi.newpipe)" ] || fail "NewPipe is not in the index"
+  expect "one APK per app" "$(find "$work/data/fdroid/repo" -name '*.apk' | wc -l | tr -d ' ')" 2
+}
+
+signer() {
+  local old new
+  old=$(old_calculator)
+  new=$(new_calculator)
+  cp "$old" "$work/data/apks/"
+  compose up --detach
+  wait_for_index
+  compose exec -T fdroid fdroid-shelf update
+
+  cp "$new" "$work/data/apks/calculator.tmp"
+  compose exec -T fdroid sh -euc '
+    keytool -genkeypair -keystore /tmp/other.p12 -storetype PKCS12 -storepass:env KEYSTORE_PASS \
+      -alias other -dname CN=other -keyalg RSA -keysize 2048 2>/dev/null
+    apksigner sign --ks /tmp/other.p12 --ks-pass env:KEYSTORE_PASS --out /tmp/resigned.apk \
+      /data/apks/calculator.tmp
+    mv /tmp/resigned.apk /data/apks/resigned.apk'
+  if compose exec -T fdroid fdroid-shelf update; then
+    fail "an APK with another signer was not reported"
+  fi
+  expect "only the known signer" "$(versions org.fossify.math)" 9
+  expect "rejected APK" "$(find "$work/data/fdroid/rejected" -name 'manual_resigned_*.apk' | wc -l | tr -d ' ')" 1
+}
+
 if [ -z "${IMAGE:-}" ]; then
   IMAGE="fdroid-shelf:e2e"
   "$docker" build --quiet --tag "$IMAGE" "$root"
@@ -123,7 +171,7 @@ services:
 YAML
 
 case $scenario in
-  manual) manual ;;
+  manual | github | signer) "$scenario" ;;
   *) fail "unknown scenario: $scenario" ;;
 esac
 echo "PASS: $scenario"

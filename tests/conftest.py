@@ -1,4 +1,5 @@
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -13,9 +14,13 @@ class FakeRun:
     def __init__(self):
         self.calls: list[list[str]] = []
         self.failures: list[tuple[set[str], str]] = []
+        self.actions: dict[str, Callable[[], None]] = {}
 
     def fail(self, *words: str, output: str = "") -> None:
         self.failures.append((set(words), output))
+
+    def on(self, word: str, action: Callable[[], None]) -> None:
+        self.actions[word] = action
 
     def __call__(self, args, cwd=None):
         self.calls.append(args)
@@ -24,6 +29,9 @@ class FakeRun:
                 return subprocess.CompletedProcess(args, 1, "", output)
         if "-genkeypair" in args:
             Path(args[args.index("-keystore") + 1]).write_bytes(b"key")
+        for word, action in self.actions.items():
+            if word in args:
+                action()
         return subprocess.CompletedProcess(args, 0, "", "")
 
     def named(self, word: str) -> list[list[str]]:

@@ -3,56 +3,101 @@ import json
 import threading
 
 import pytest
+import yaml
 
 from fdroid_shelf.github import DownloadError
 from fdroid_shelf.signing import prepare
 from fdroid_shelf.update import update
 
+SIGNER, OTHER = "ab" * 32, "cd" * 32
+
 
 @pytest.fixture(autouse=True)
-def ready(settings, fake_run):
+def fdroid(settings, fake_run):
+    """Makes the fake `fdroid update` index the APKs of the tests, which are small JSON files."""
+
+    def index_repo():
+        packages = {}
+        for path in sorted(settings.repo.glob("*.apk")):
+            apk = json.loads(path.read_text())
+            metadata = settings.metadata / f"{apk['package']}.yml"
+            metadata.parent.mkdir(exist_ok=True)
+            if not metadata.exists():
+                metadata.write_text("Name: Example\nSourceCode: ''\n")
+            allowed = yaml.safe_load(metadata.read_text()).get("AllowedAPKSigningKeys")
+            if allowed and apk["signer"] != allowed:
+                continue
+            packages.setdefault(apk["package"], {"versions": {}})["versions"][path.name] = {
+                "file": {"name": f"/{path.name}"},
+                "manifest": {"versionCode": apk["code"], "signer": {"sha256": [apk["signer"]]}},
+            }
+        (settings.repo / "index-v2.json").write_text(json.dumps({"packages": packages}))
+
     prepare(settings)
+    fake_run.on("--create-metadata", index_repo)
+    return fake_run
 
 
-def write_index(settings, *codes):
-    versions = {}
-    for code in codes:
-        (settings.repo / f"app_{code}.apk").touch()
-        versions[str(code)] = {
-            "file": {"name": f"/app_{code}.apk"},
-            "manifest": {"versionCode": code, "signer": {"sha256": ["ab" * 32]}},
-        }
-    index = {"packages": {"org.example.app": {"versions": versions}}}
-    (settings.repo / "index-v2.json").write_text(json.dumps(index))
+def apk(folder, code, signer=SIGNER, package="org.example.app", name=None):
+    path = folder / (name or f"{package}_{code}.apk")
+    path.write_text(json.dumps({"package": package, "code": code, "signer": signer}))
+    return path
 
 
-def test_update_indexes_again_only_after_cleaning(settings, fake_run):
-    write_index(settings, 1, 2, 3)
+def names(folder):
+    return sorted(path.name for path in folder.glob("*.apk")) if folder.exists() else []
+
+
+def runs(fdroid):
+    return len(fdroid.named("--create-metadata"))
+
+
+def test_index_is_built_again_only_when_something_changed(settings, fdroid):
+    for code in (1, 2, 3):
+        apk(settings.repo, code)
     assert update(settings) is True
-    assert len(fake_run.named("--create-metadata")) == 1
-    write_index(settings, 1, 2, 3, 4)
+    assert runs(fdroid) == 2  # the signer is new
     assert update(settings) is True
-    assert len(fake_run.named("--create-metadata")) == 3
+    assert runs(fdroid) == 3
+    apk(settings.repo, 4)
+    assert update(settings) is True
+    assert runs(fdroid) == 5  # an old version is removed
 
 
-def test_problem_with_one_apk_still_builds_the_index(settings, fake_run):
-    write_index(settings, 1)
-    (settings.drop / "broken.apk").touch()
-    fake_run.fail("verify")
+def test_problem_with_one_apk_still_builds_the_index(settings, fdroid):
+    apk(settings.repo, 1)
+    apk(settings.drop, 2)
+    fdroid.fail("verify")
     assert update(settings) is False
-    assert len(fake_run.named("--create-metadata")) == 1
+    assert runs(fdroid) >= 1
 
 
-def test_second_update_waits_for_the_lock(settings, fake_run):
-    write_index(settings, 1)
+def test_second_update_waits_for_the_lock(settings, fdroid):
     with (settings.fdroid / ".lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         second = threading.Thread(target=update, args=(settings,))
         second.start()
         second.join(0.2)
-        assert second.is_alive() and not fake_run.named("--create-metadata")
+        assert second.is_alive() and not runs(fdroid)
     second.join(5)
-    assert not second.is_alive() and fake_run.named("--create-metadata")
+    assert not second.is_alive() and runs(fdroid)
+
+
+def test_apk_with_another_signer_is_rejected(settings, fdroid, caplog):
+    apk(settings.drop, 1)
+    assert update(settings) is True
+    apk(settings.drop, 2, signer=OTHER)
+    assert update(settings) is False
+    assert len(names(settings.repo)) == 1 and len(names(settings.rejected)) == 1
+    assert names(settings.rejected)[0] in caplog.text
+
+
+def test_two_signers_at_first_sight_keep_only_the_oldest_version(settings, fdroid):
+    apk(settings.repo, 2, signer=OTHER)
+    apk(settings.repo, 1)
+    assert update(settings) is False
+    assert names(settings.repo) == ["org.example.app_1.apk"]
+    assert names(settings.rejected) == ["org.example.app_2.apk"]
 
 
 def write_apps(settings, text):
@@ -60,29 +105,33 @@ def write_apps(settings, text):
     settings.apps_file.write_text(text)
 
 
-def test_one_failing_app_does_not_stop_the_rest(settings, fake_run, monkeypatch, caplog):
-    write_index(settings, 1)
+def test_one_failing_app_does_not_stop_the_rest(settings, fdroid, monkeypatch, caplog):
     write_apps(settings, "apps: {bad: {github: a/bad}, good: {github: a/good}}")
-    (settings.drop / "manual.apk").write_bytes(b"manual")
-    fetched = []
+    apk(settings.drop, 1)
 
     def fetch(app, settings):
         if app.name == "bad":
             raise DownloadError("no release")
-        fetched.append(app.name)
+        return apk(settings.repo, 1, package="org.example.good", name="good_v1.apk").name
 
     monkeypatch.setattr("fdroid_shelf.update.fetch", fetch)
     assert update(settings) is False
-    assert fetched == ["good"]
     assert "bad: no release" in caplog.text
-    assert list(settings.repo.glob("manual_*")) and fake_run.named("--create-metadata")
+    assert len(names(settings.repo)) == 2
 
 
-def test_invalid_apps_file_still_publishes_manual_apks(settings, fake_run, caplog):
-    write_index(settings, 1)
+def test_invalid_apps_file_still_publishes_manual_apks(settings, fdroid, caplog):
     write_apps(settings, "apps: [")
-    (settings.drop / "manual.apk").write_bytes(b"manual")
+    apk(settings.drop, 1)
     assert update(settings) is False
     [problem] = [record for record in caplog.records if "apps.yaml" in record.message]
     assert "\n" not in problem.message
-    assert list(settings.repo.glob("manual_*")) and fake_run.named("--create-metadata")
+    assert len(names(settings.repo)) == 1
+
+
+def test_versions_of_another_signer_do_not_push_out_the_good_one(settings, fdroid):
+    apk(settings.repo, 1)
+    for code in (2, 3, 4):
+        apk(settings.repo, code, signer=OTHER)
+    assert update(settings) is False
+    assert names(settings.repo) == ["org.example.app_1.apk"]

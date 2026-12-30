@@ -3,7 +3,7 @@ import logging
 
 from fdroid_shelf.apps import App, load_apps
 from fdroid_shelf.github import DownloadError, fetch
-from fdroid_shelf.repository import build_index, clean, collect
+from fdroid_shelf.repository import build_index, clean, collect, pin_signers, reject
 from fdroid_shelf.settings import ConfigError, Settings
 
 log = logging.getLogger(__name__)
@@ -21,6 +21,9 @@ def update(settings: Settings) -> bool:
                 problems.append(f"{app.name}: {error}")
         problems += collect(settings)
         published = build_index(settings)
+        if pin_signers(settings, published):
+            published = build_index(settings)
+        problems += reject(settings, published)
         if clean(settings, published, apps):
             published = build_index(settings)
     for problem in problems:

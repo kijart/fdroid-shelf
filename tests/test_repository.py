@@ -1,9 +1,18 @@
 import json
 
 import pytest
+import yaml
 
 from fdroid_shelf.apps import App
-from fdroid_shelf.repository import IndexingError, Published, build_index, clean, collect
+from fdroid_shelf.repository import (
+    IndexingError,
+    Published,
+    build_index,
+    clean,
+    collect,
+    pin_signers,
+    reject,
+)
 from fdroid_shelf.signing import prepare
 
 
@@ -144,3 +153,43 @@ def test_pinned_version_is_kept_even_when_it_is_the_oldest(settings):
     for apk in apks:
         (settings.repo / apk.file).touch()
     assert clean(settings, apks, [App("foo", "a/b", version="v1")]) is False
+
+
+def test_index_missing_after_success_is_an_error(settings):
+    with pytest.raises(IndexingError, match=r"index-v2\.json"):
+        build_index(settings)
+
+
+def metadata(settings, text):
+    settings.metadata.mkdir(exist_ok=True)
+    path = settings.metadata / "org.example.app.yml"
+    path.write_text(text)
+    return path
+
+
+def test_first_signer_is_pinned_once(settings):
+    path = metadata(settings, "Name: Example")
+    assert pin_signers(settings, published(1)) is True
+    assert yaml.safe_load(path.read_text()) == {
+        "Name": "Example",
+        "AllowedAPKSigningKeys": "ab" * 32,
+    }
+    assert pin_signers(settings, published(1)) is False
+
+
+def test_existing_pin_and_comments_are_untouched(settings):
+    text = f"# by hand\nAllowedAPKSigningKeys: {'cd' * 32}\n"
+    path = metadata(settings, text)
+    assert pin_signers(settings, published(1)) is False
+    assert path.read_text() == text
+
+
+def test_apk_missing_from_the_index_is_moved(settings):
+    [known] = published(1)
+    (settings.repo / known.file).touch()
+    (settings.repo / "strange.apk").touch()
+    [problem] = reject(settings, [known])
+    assert "strange.apk" in problem and "signature or format" in problem
+    assert names(settings.repo) == [known.file]
+    assert names(settings.rejected) == ["strange.apk"]
+    assert reject(settings, [known]) == []
