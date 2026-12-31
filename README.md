@@ -139,6 +139,13 @@ After changing it, run `docker compose up -d`.
 
 To update fdroid-shelf, run `git pull` and `docker compose up -d`.
 
+The image is published for amd64 and arm64, with the same tags, in two registries:
+
+| Registry | Image |
+|---|---|
+| GitHub Container Registry | `ghcr.io/kijart/fdroid-shelf` |
+| Docker Hub | `kijart/fdroid-shelf` |
+
 ## Security
 
 - **There is no authentication.** The repository is meant for a private network. Paid apps, or any other without
