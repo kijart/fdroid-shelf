@@ -45,7 +45,7 @@ Not affiliated with F-Droid. The repository is built with its official tool,
 4. Start it, and wait for `index ready` in the log:
 
    ```sh
-   docker compose up -d --build
+   docker compose up -d
    docker compose logs -f fdroid
    ```
 
@@ -136,6 +136,8 @@ Set in `.env`:
 | `PUID`, `PGID` | `1000` | Owner of the files in `data/` |
 
 After changing it, run `docker compose up -d`.
+
+To update fdroid-shelf, run `git pull` and `docker compose up -d`.
 
 ## Security
 

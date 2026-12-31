@@ -41,7 +41,7 @@ out of `data/apks/` when they are published, so the original files are better ke
 
 2. Check `REPO_URL`, `PUID` and `PGID` in `.env` if the server is another one.
 3. Put the APKs added by hand in `data/apks/`.
-4. Start it with `docker compose up -d --build`.
+4. Start it with `docker compose up -d`.
 
 The fingerprint must be the same as before:
 

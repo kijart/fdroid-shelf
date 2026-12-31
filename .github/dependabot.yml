@@ -29,6 +29,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Updated by release-please.
+      - dependency-name: ghcr.io/kijart/fdroid-shelf
     commit-message:
       prefix: fix
       include: scope
