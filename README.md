@@ -1,5 +1,11 @@
 # fdroid-shelf
 
+[![GitHub Container Registry](https://img.shields.io/badge/ghcr-images-success.svg?logo=GitHub)](https://github.com/kijart/fdroid-shelf/pkgs/container/fdroid-shelf)
+[![Docker Hub](https://img.shields.io/badge/dockerhub-images-success.svg?logo=Docker)](https://hub.docker.com/r/kijart/fdroid-shelf)
+[![CI](https://github.com/kijart/fdroid-shelf/actions/workflows/ci.yml/badge.svg)](https://github.com/kijart/fdroid-shelf/actions/workflows/ci.yml)
+[![Publish container image](https://github.com/kijart/fdroid-shelf/actions/workflows/publish-image.yml/badge.svg)](https://github.com/kijart/fdroid-shelf/actions/workflows/publish-image.yml)
+[![License: MIT](https://img.shields.io/github/license/kijart/fdroid-shelf)](LICENSE)
+
 Self-hosted F-Droid repository for the APKs that other stores do not have: drop them in a folder, or follow the releases
 of their GitHub projects, and they are installed and updated from the F-Droid client.
 
