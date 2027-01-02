@@ -15,6 +15,22 @@ Not affiliated with F-Droid. The repository is built with its official tool,
 - **The key stays private** — the web server only sees the public folder, and both containers run without root,
   read-only and with no capabilities.
 
+## Container image
+
+The same image, for amd64 and arm64, is published in two registries:
+
+| Registry | Image |
+|---|---|
+| [GitHub Container Registry](https://github.com/kijart/fdroid-shelf/pkgs/container/fdroid-shelf) | `ghcr.io/kijart/fdroid-shelf` |
+| [Docker Hub](https://hub.docker.com/r/kijart/fdroid-shelf) | `kijart/fdroid-shelf` |
+
+| Tag | Points to |
+|---|---|
+| `X.Y.Z`, such as `0.1.0` | That version. Used in `compose.yaml` |
+| `X.Y`, such as `0.1` | The newest `X.Y.Z` version |
+| `X` | The newest version of that major, from `1.0.0` on |
+| `latest` | The last build of `main`, which may include changes not released yet |
+
 ## Requirements
 
 - Docker with Compose, or Podman with a Compose provider. In that case, `docker` is `podman` in the commands below.
@@ -138,13 +154,6 @@ Set in `.env`:
 After changing it, run `docker compose up -d`.
 
 To update fdroid-shelf, run `git pull` and `docker compose up -d`.
-
-The image is published for amd64 and arm64, with the same tags, in two registries:
-
-| Registry | Image |
-|---|---|
-| GitHub Container Registry | `ghcr.io/kijart/fdroid-shelf` |
-| Docker Hub | `kijart/fdroid-shelf` |
 
 ## Security
 
